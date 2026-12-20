@@ -47,7 +47,7 @@
       <input type="file" id="file" accept=".csv,.json,text/csv,application/json">
     </div>
     <p class="hint">Fields: timestamp (ISO 8601), username, source_ip, result (success/failure), event_type.
-       <a href="/sample.csv" download>Download the sample file</a> to see the format. Max 1 MB.</p>
+       <a href="sample.csv" download>Download the sample file</a> to see the format. Max 1 MB.</p>
     <div id="error" role="alert"></div>
   </div>
 
@@ -89,13 +89,13 @@ async function handle(p) {
   catch (e) { $("error").textContent = e.message; }
 }
 
-$("sample").onclick = () => handle(fetch("/api/sample"));
+$("sample").onclick = () => handle(fetch("api/sample"));
 $("file").onchange = (e) => {
   const f = e.target.files[0]; if (!f) return;
   const ext = f.name.split(".").pop().toLowerCase();
   if (!["csv", "json"].includes(ext)) { $("error").textContent = "Please choose a .csv or .json file."; return; }
   if (f.size > 1000000) { $("error").textContent = "That file is over 1 MB."; return; }
-  handle(fetch("/api/analyze?format=" + ext, { method: "POST", body: f }));
+  handle(fetch("api/analyze?format=" + ext, { method: "POST", body: f }));
   e.target.value = "";
 };
 </script>
