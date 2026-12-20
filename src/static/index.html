@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Authentication Log Analyzer</title>
+<style>
+  :root { --bg:#0c0e0d; --s:#141716; --l:#262b29; --t:#ecebe6; --m:#9c9f98; --a:#f2a93b;
+          --crit:#ff6b6b; --high:#f2a93b; --med:#e7d36a; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--t); font:16px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 980px; margin: 0 auto; padding: 40px 20px 60px; }
+  h1 { font-size: clamp(1.8rem, 4vw, 2.6rem); margin: 0 0 .4rem; letter-spacing: -.02em; }
+  p.lede { color: var(--m); margin: 0 0 1.8rem; max-width: 62ch; }
+  .panel { background: var(--s); border:1px solid var(--l); border-radius: 14px; padding: 20px; }
+  .row { display:flex; flex-wrap:wrap; gap:12px; align-items:center; }
+  button, label.btn { font: inherit; font-size: .92rem; padding: .6rem 1rem; border-radius: 999px; border:1px solid var(--l);
+           background: #1b1f1d; color: var(--t); cursor: pointer; }
+  button.primary { background: var(--a); color:#1a1206; border-color: var(--a); font-weight:600; }
+  input[type=file] { position:absolute; left:-9999px; }
+  .hint { color: var(--m); font-size: .85rem; }
+  .hint a { color: var(--a); }
+  #summary { display:grid; grid-template-columns: repeat(auto-fit, minmax(150px,1fr)); gap: 12px; margin: 24px 0; }
+  .stat { background: var(--s); border:1px solid var(--l); border-radius: 12px; padding: 14px 16px; }
+  .stat b { display:block; font-size: 1.6rem; }
+  .stat span { color: var(--m); font-size: .82rem; }
+  .table-wrap { overflow-x:auto; border:1px solid var(--l); border-radius: 12px; }
+  table { width:100%; border-collapse: collapse; font-size: .88rem; }
+  th, td { text-align:left; padding: 10px 12px; border-bottom: 1px solid var(--l); white-space: nowrap; }
+  th { background: var(--s); color: var(--m); font-weight: 600; }
+  .sev { font-weight: 700; text-transform: uppercase; font-size: .75rem; letter-spacing: .04em; }
+  .sev.critical { color: var(--crit); } .sev.high { color: var(--high); } .sev.medium { color: var(--med); }
+  #error { color: var(--crit); margin-top: 12px; }
+  .empty { color: var(--m); padding: 18px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Authentication Log Analyzer</h1>
+  <p class="lede">Finds brute force, password spraying and successful logins after repeated failures in an authentication log.
+     Run the sample log, or upload your own CSV or JSON file. Uploads are analysed and deleted right away; nothing is stored.</p>
+
+  <div class="panel">
+    <div class="row">
+      <button class="primary" id="sample">Analyze sample log</button>
+      <label class="btn" for="file">Upload CSV or JSON…</label>
+      <input type="file" id="file" accept=".csv,.json,text/csv,application/json">
+    </div>
+    <p class="hint">Fields: timestamp (ISO 8601), username, source_ip, result (success/failure), event_type.
+       <a href="/sample.csv" download>Download the sample file</a> to see the format. Max 1 MB.</p>
+    <div id="error" role="alert"></div>
+  </div>
+
+  <div id="summary" hidden></div>
+  <div id="results"></div>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const COLS = ["severity", "detection", "source_ip", "targeted_users", "count", "first_seen", "last_seen"];
+const LABEL = { brute_force: "Brute force", password_spray: "Password spray", success_after_failures: "Success after failures" };
+const RANK = { critical: 0, high: 1, medium: 2 };
+
+function cell(tag, text, cls) { const el = document.createElement(tag); el.textContent = text ?? ""; if (cls) el.className = cls; return el; }
+
+function render(d) {
+  $("error").textContent = "";
+  const s = $("summary"); s.hidden = false; s.replaceChildren();
+  [[d.events, "events analysed"], [d.skipped, "malformed records skipped"], [d.findings.length, "findings"]]
+    .forEach(([n, t]) => { const x = cell("div", "", "stat"); x.append(cell("b", String(n)), cell("span", t)); s.append(x); });
+
+  const r = $("results"); r.replaceChildren();
+  if (!d.findings.length) { r.append(cell("p", "No suspicious activity found.", "empty")); return; }
+  const wrap = cell("div", "", "table-wrap"), table = document.createElement("table");
+  const head = document.createElement("tr"); COLS.forEach((c) => head.append(cell("th", c.replace("_", " "))));
+  table.append(head);
+  d.findings.sort((a, b) => RANK[a.severity] - RANK[b.severity]).forEach((f) => {
+    const tr = document.createElement("tr");
+    COLS.forEach((c) => {
+      const v = c === "detection" ? (LABEL[f[c]] || f[c]) : f[c];
+      tr.append(cell("td", v, c === "severity" ? "sev " + f[c] : ""));
+    });
+    table.append(tr);
+  });
+  wrap.append(table); r.append(wrap);
+}
+
+async function handle(p) {
+  try { const res = await p; const d = await res.json(); if (!res.ok) throw new Error(d.error || "Request failed"); render(d); }
+  catch (e) { $("error").textContent = e.message; }
+}
+
+$("sample").onclick = () => handle(fetch("/api/sample"));
+$("file").onchange = (e) => {
+  const f = e.target.files[0]; if (!f) return;
+  const ext = f.name.split(".").pop().toLowerCase();
+  if (!["csv", "json"].includes(ext)) { $("error").textContent = "Please choose a .csv or .json file."; return; }
+  if (f.size > 1000000) { $("error").textContent = "That file is over 1 MB."; return; }
+  handle(fetch("/api/analyze?format=" + ext, { method: "POST", body: f }));
+  e.target.value = "";
+};
+</script>
+</body>
+</html>
