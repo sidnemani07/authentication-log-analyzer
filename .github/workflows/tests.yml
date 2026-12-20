@@ -1,0 +1,16 @@
+# Runs the tests on every push and pull request.
+# Railway is set to "Wait for CI", so it only deploys commits that pass.
+name: tests
+on:
+  push:
+  pull_request:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - run: python -m pytest -v

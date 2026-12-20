@@ -69,6 +69,18 @@ python src/authentication_log_analyzer.py sample-data/logins.json
 
 (On macOS/Linux use `python3`.) Results are written to `output/findings.csv` and `output/findings.json`. Use `-h` for help.
 
+### Web version
+
+A small web page runs the same detections in the browser. It also uses only the standard library.
+
+```bash
+python src/web_app.py
+```
+
+Open http://127.0.0.1:8000, then click **Analyze sample log** or upload a CSV/JSON file (1 MB max). Uploads go to a temp file that is deleted after the analysis. Nothing is stored.
+
+The hosted demo runs on Railway from the `Dockerfile`. Railway sets `PORT`, and the server then listens on all interfaces.
+
 ### Run the tests
 
 ```bash
@@ -76,7 +88,7 @@ pip install -r requirements.txt
 python -m pytest
 ```
 
-The suite has 34 tests covering loading, validation, each detection, threshold boundaries, and report writing.
+The suite has 39 tests covering loading, validation, each detection, threshold boundaries, report writing, and the web app.
 
 ## Security logic
 
@@ -165,10 +177,15 @@ auth-log-analyzer/
 ├── requirements.txt
 ├── pytest.ini
 ├── .gitignore
+├── Dockerfile               # hosted demo on Railway
+├── railway.json
 ├── src/
-│   └── authentication_log_analyzer.py
+│   ├── authentication_log_analyzer.py
+│   ├── web_app.py           # web page + JSON API
+│   └── static/index.html
 ├── tests/
-│   └── test_analyzer.py
+│   ├── test_analyzer.py
+│   └── test_web.py
 ├── sample-data/
 │   ├── logins.csv
 │   └── logins.json
